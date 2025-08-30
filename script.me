@@ -1,0 +1,58 @@
+import requests
+from bs4 import BeautifulSoup
+
+# Simple list of payloads for XSS testing
+xss_payloads = [
+    "<script>alert('XSS')</script>",
+    "\"'><img src=x onerror=alert(1)>"
+]
+
+def check_xss(url):
+    try:
+        res = requests.get(url)
+        soup = BeautifulSoup(res.text, 'html.parser')
+        forms = soup.find_all("form")
+        print(f"[+] Found {len(forms)} form(s) on {url}")
+
+        for form in forms:
+            action = form.get("action")
+            method = form.get("method", "get").lower()
+            inputs = form.find_all("input")
+
+            for payload in xss_payloads:
+                data = {}
+                for input_tag in inputs:
+                    name = input_tag.get("name")
+                    if name:
+                        data[name] = payload
+
+                if method == "post":
+                    response = requests.post(url + action, data=data)
+                else:
+                    response = requests.get(url + action, params=data)
+
+                if payload in response.text:
+                    print(f"[!] XSS vulnerability found at {url + action}")
+                    break
+    except Exception as e:
+        print(f"[-] Error checking {url}: {e}")
+
+def check_directory_listing(url):
+    try:
+        res = requests.get(url)
+        if "Index of /" in res.text:
+            print(f"[!] Potential directory listing found at {url}")
+    except Exception as e:
+        print(f"[-] Error checking {url}: {e}")
+
+def main():
+    target_url = input("Enter the target URL (e.g., http://example.com): ").strip()
+    print("[*] Starting scan...")
+    check_directory_listing(target_url)
+    check_xss(target_url)
+    print("[*] Scan completed.")
+
+if __name__ == "__main__":
+    main()
+
+OUTPUT :-
